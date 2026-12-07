@@ -1,126 +1,96 @@
-# logic_reasoner — AI-Based Logical Reasoning Using Inference Rules
+# FlightWise — AI-Based Intelligent Flight Disruption & Decision Support System
 
-A Python forward-chaining propositional inference engine that applies **Modus Ponens** and **Modus Tollens** to derive conclusions from facts and implication rules, complete with premise validation, step-by-step trace generation, contradiction detection, minimal proof query checking, a CLI, and a Streamlit web UI.
+**Tagline:** *Don't just track flights. Understand their impact.*
 
-## Problem Statement
+FlightWise analyzes flight delays, evaluates connecting itineraries against Minimum Connection Time (MCT), boarding closure, and terminal transfers, and explains every conclusion using a pure-Python **Modus Ponens** and **Modus Tollens** forward-chaining inference engine.
 
-Given a set of propositional facts and simple implication rules (`P → Q`), derive all valid conclusions without falling into formal logical fallacies, while handling:
+## Technology Stack
 
-1. **Valid Modus Ponens**: from `P → Q` and `P`, derive `Q`.
-2. **Valid Modus Tollens**: from `P → Q` and `¬Q`, derive `¬P`.
-3. **Missing premise**: do not infer unsupported conclusions.
-4. **Irrelevant premises**: ignore unrelated facts and avoid false derivations.
-5. **Multi-step chains**: apply inference rules repeatedly until a fixed point is reached.
+- **Frontend:** React, Vite, TypeScript, Tailwind CSS, Lucide React, Recharts, Framer Motion
+- **Backend:** Python, FastAPI, Pydantic, Uvicorn
+- **AI Reasoning Engine:** Pure Python (`reasoner/` + `backend/` wrappers: parsing, knowledge base, Modus Ponens, Modus Tollens, fixed-point forward chaining, query verdicts & minimal proof path)
+- **Database:** SQLite (`backend/flightwise.db`, seeded automatically on startup)
 
-Supporting features include rule matching, line-numbered premise validation, inference trace recording, separate tracking of given vs. derived conclusions, duplicate prevention, cycle termination, contradiction reporting, and query verification.
+## Folder Structure
 
-## How It Works
+```text
+Ai mini Project/
+├── backend/
+│   ├── main.py                # FastAPI entry point & REST APIs
+│   ├── database.py            # SQLite connection & schema
+│   ├── models.py              # Pydantic domain/API models
+│   ├── flight_service.py      # Flight queries & Demo/Live API fallback
+│   ├── connection_service.py  # Connection risk, passenger impact, CSV export
+│   ├── parser.py              # Text & flight-to-logic parser
+│   ├── knowledge_base.py      # KnowledgeBase wrapper
+│   ├── rules.py               # Modus Ponens & Modus Tollens
+│   ├── engine.py              # Forward-chaining fixed-point loop
+│   ├── query.py               # Goal evaluation (5 verdicts)
+│   └── seed.py                # Realistic demo flights & passengers
+├── frontend/
+│   ├── src/
+│   │   ├── pages/             # Overview, LiveFlights, ConnectionIntelligence,
+│   │   │                      # PassengerImpact, ReasoningEngine, Reports
+│   │   ├── components/        # RiskBadge, ReasoningTimeline
+│   │   ├── api.ts             # Typed FastAPI client
+│   │   └── types.ts           # TypeScript interfaces
+│   ├── package.json
+│   └── vite.config.ts         # Dev proxy (/api -> http://127.0.0.1:8000)
+├── reasoner/                  # Pure-Python core reasoning library
+├── tests/                     # Unit, scenario, and FastAPI backend tests
+└── requirements.txt
+```
 
-The project is organized into three cleanly separated layers (the `reasoner` package has **zero UI imports**):
+## Setup & Run Instructions
 
-1. **Input Layer (`reasoner/parser.py`)**: Validates multi-line input, normalizes negation (`~`, `!`, `¬`) and implication symbols (`->`, `=>`, `→`), skips blank lines and `#` comments, and collects **all** syntax errors with line numbers.
-2. **Core Layer (`models.py`, `utils.py`, `knowledge_base.py`, `rules.py`, `engine.py`, `query.py`)**:
-   - Stores starting facts in a `set[Literal]` (automatic duplicate prevention and finite termination) and rules in a deduplicated `list[Rule]`.
-   - Runs a forward-chaining loop applying `modus_ponens` and `modus_tollens` until no new fact is derived (fixed point).
-   - Records each new derivation as a `Step` and checks for contradictions (`P` and `¬P` both holding) after inference finishes.
-   - Evaluates queries into five verdicts: `Given`, `Derived` (with a minimal proof path), `Refuted`, `Not derivable`, and `Insufficient premises`.
-3. **Presentation Layer (`cli.py`, `app.py`)**: Command-line tool and Streamlit dashboard with preset scenarios, inline validation errors, inference trace, contradiction warnings, query verdict badges, Graphviz chain visualization, and optional `sympy.logic` cross-checking.
+### 1. Backend (FastAPI)
 
-## Installation & Running
-
-Create and activate a virtual environment, then install dependencies:
-
-```bash
+```powershell
 python -m venv .venv
-# Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
 pip install -r requirements.txt
+
+# Start FastAPI backend on port 8000
+uvicorn backend.main:app --reload --port 8000
 ```
 
-### Run the Test Suite
+### 2. Frontend (React + Vite)
 
-```bash
-pytest -v
+```powershell
+cd frontend
+npm install
+npm run dev
 ```
 
-### Run the CLI
+Open **http://localhost:5173** in your browser.
 
-From interactive input:
+### 3. Run Tests
 
-```bash
-python cli.py --query "C"
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Or from a file:
+## API Configuration (Demo Mode vs Live Mode)
 
-```bash
-python cli.py premises.txt --query "C"
+FlightWise runs immediately in **Demo Mode** using seeded SQLite data with zero API keys required.
+
+To connect an external flight status API, set environment variables before starting the backend:
+
+```powershell
+$env:FLIGHTWISE_API_URL = "https://your-provider.example.com/flights"
+$env:FLIGHTWISE_API_KEY = "your-secret-api-key"
+$env:FLIGHTWISE_PROVIDER_NAME = "My Aviation Feed"
 ```
 
-### Run the Streamlit Web UI
+If credentials are missing or the external endpoint is unreachable, FlightWise automatically falls back to Demo Mode and clearly labels all simulated data and sample alternative flights.
 
-```bash
-streamlit run app.py
-```
+## Demonstration Scenarios
 
-## Input Syntax
+Open the **AI Reasoning Engine** or **Connection Intelligence** pages to test:
 
-Atom names are case-sensitive, start with a letter, and may contain letters, digits, or underscores (`[A-Za-z][A-Za-z0-9_]*`). Blank lines and lines starting with `#` are ignored.
-
-| Meaning | Accepted Input | Normalized Display |
-| :--- | :--- | :--- |
-| Fact | `P` | `P` |
-| Negated fact | `~P`, `!P`, `¬P` | `¬P` |
-| Implication | `P -> Q`, `P => Q`, `P → Q` | `P → Q` |
-| Implication with negation | `~Q -> R`, `P -> ~Q` | `¬Q → R`, `P → ¬Q` |
-
-## Example Inputs and Outputs
-
-### Multi-step Modus Ponens Chain
-
-Input:
-```text
-A -> B
-B -> C
-A
-```
-Query: `C`
-
-Output trace & verdict:
-```text
-Step 1: Modus Ponens on (A → B) and A ⇒ B
-Step 2: Modus Ponens on (B → C) and B ⇒ C
-Derived Conclusions: B, C
-Verdict: Derived ('C' was derived in 2 proof step(s).)
-```
-
-### Modus Tollens Chain
-
-Input:
-```text
-A -> B
-B -> C
-~C
-```
-Query: `~A`
-
-Output trace & verdict:
-```text
-Step 1: Modus Tollens on (B → C) and ¬C ⇒ ¬B
-Step 2: Modus Tollens on (A → B) and ¬B ⇒ ¬A
-Derived Conclusions: ¬A, ¬B
-Verdict: Derived ('¬A' was derived in 2 proof step(s).)
-```
-
-## Note on Unsupported Logical Fallacies
-
-The engine **intentionally rejects** two classical formal fallacies:
-
-1. **Affirming the Consequent**: Given `P → Q` and `Q`, `P` is **NOT** valid (e.g., *"If it rains, the ground is wet; the ground is wet"* does **not** prove it rained—a sprinkler could be the cause).
-2. **Denying the Antecedent**: Given `P → Q` and `¬P`, `¬Q` is **NOT** valid (e.g., *"If it rains, the ground is wet; it did not rain"* does **not** prove the ground is dry).
-
-Dedicated unit and scenario tests in `tests/test_rules.py` and `tests/test_scenarios.py` verify that neither fallacy is ever inferred.
-
+1. **Valid Modus Ponens:** `Flight_Delayed -> Check_Connection`, `Flight_Delayed` ⇒ `Check_Connection`.
+2. **Valid Modus Tollens:** `Flight_Cancelled -> Status_Is_Cancelled`, `~Status_Is_Cancelled` ⇒ `¬Flight_Cancelled`.
+3. **Missing Premise:** No unsupported conclusions derived when a premise is absent.
+4. **Multi-Step Reasoning:** Forward chaining from `Flight_Delayed` through `Check_Connection` → `Calculate_Connection_Risk` → `Generate_Alert`.
+5. **Predicted vs Confirmed Connection Risk:** `6E-203` (`BLR → DEL`, +85m predicted delay) connecting to `AI-161` (`DEL → LHR`) is classified as **Critical (Predicted)** — never falsely marked as Confirmed Missed from a prediction alone; `UK-814 → BA-142` (confirmed landed after gate close) is marked **Confirmed Missed**.
+6. **Contradiction Detection:** Conflicting facts (`Flight_Delayed` + `~Check_Connection`) are flagged safely without crashing.

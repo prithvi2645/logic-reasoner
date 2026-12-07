@@ -1,0 +1,2 @@
+"""FlightWise FastAPI backend package."""
+

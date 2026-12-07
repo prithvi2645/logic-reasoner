@@ -3,6 +3,13 @@
 venv/
 env/
 
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# SQLite local DB
+backend/*.db
+
 # Python cache & test artifacts
 __pycache__/
 *.py[cod]
