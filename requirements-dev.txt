@@ -1,0 +1,6 @@
+# Local development: API server, Streamlit UI and tests.
+-r requirements.txt
+uvicorn>=0.30
+streamlit>=1.30
+sympy>=1.12
+pytest>=8.0

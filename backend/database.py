@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -14,7 +15,13 @@ DEFAULT_DB_PATH = Path(__file__).resolve().parent / "flightwise.db"
 def get_db_path() -> Path:
     """Resolve the active SQLite database path from env or default location."""
     env_path = os.getenv("FLIGHTWISE_DB_PATH")
-    return Path(env_path) if env_path else DEFAULT_DB_PATH
+    if env_path:
+        return Path(env_path)
+    if os.getenv("VERCEL"):
+        # Vercel's filesystem is read-only apart from the temp folder. Data there is
+        # temporary; the demo data is re-seeded whenever a new instance starts.
+        return Path(tempfile.gettempdir()) / "flightwise.db"
+    return DEFAULT_DB_PATH
 
 
 @contextmanager

@@ -48,7 +48,7 @@ Ai mini Project/
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # Start FastAPI backend on port 8000
 uvicorn backend.main:app --reload --port 8000
@@ -69,6 +69,14 @@ Open **http://localhost:5173** in your browser.
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
+
+## Deploy on Vercel
+
+The frontend and backend deploy together as one project (see `vercel.json`): the website is served at `/`
+and the API at `/api/`. In Vercel, import this repository, choose the **Services** preset if asked, and deploy.
+
+The SQLite database lives in temporary storage on Vercel, so demo data is re-seeded on each new instance and
+reasoning logs are not kept permanently.
 
 ## API Configuration (Demo Mode vs Live Mode)
 
