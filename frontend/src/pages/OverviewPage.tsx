@@ -1,263 +1,243 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
 import {
-  AlertCircle,
-  ArrowRight,
-  Clock,
-  Plane,
-  ShieldAlert,
-  Sparkles,
-  Users,
-} from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import type { OverviewMetrics } from "../types";
+  ConnectionTimeline,
+  TimeAxis,
+  TimelineKey,
+  marginText,
+  timeDomain,
+} from "../components/ConnectionTimeline";
 import { RiskBadge } from "../components/RiskBadge";
+import { Empty, ErrorNote, RiskBar, StatStrip, byUrgency } from "../components/ui";
+import type { ConnectionAnalysis, OverviewMetrics } from "../types";
 
 interface OverviewPageProps {
   metrics: OverviewMetrics | null;
   loading: boolean;
-  onNavigate: (page: string, flightNumber?: string) => void;
+  onNavigate: (page: string, target?: string) => void;
 }
 
+const ROW = "grid items-center gap-x-5 gap-y-1 md:grid-cols-[230px_minmax(0,1fr)_130px]";
+
 export function OverviewPage({ metrics, loading, onNavigate }: OverviewPageProps) {
-  if (loading || !metrics) {
-    return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, idx) => (
-          <div key={idx} className="h-28 animate-pulse rounded-xl border border-slate-200 bg-white" />
-        ))}
+  const [connections, setConnections] = useState<ConnectionAnalysis[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .getConnections(false)
+      .then((data) => setConnections([...data].sort(byUrgency)))
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  if (!metrics) {
+    return loading ? (
+      <div className="space-y-6">
+        <div className="skeleton h-28" />
+        <div className="skeleton h-96" />
       </div>
+    ) : (
+      <Empty>No overview data yet.</Empty>
     );
   }
 
-  const kpis = [
-    {
-      label: "Monitored Flights",
-      value: metrics.total_monitored_flights,
-      sub: `${metrics.on_time_flights} on time · ${metrics.cancelled_flights} cancelled`,
-      icon: Plane,
-      accent: "text-cyan-600 bg-cyan-50",
-    },
-    {
-      label: "Delayed Flights",
-      value: metrics.delayed_flights,
-      sub: "Active schedule deviations",
-      icon: Clock,
-      accent: "text-amber-600 bg-amber-50",
-    },
-    {
-      label: "At-Risk Connections",
-      value: metrics.at_risk_connections,
-      sub: "Below effective MCT",
-      icon: AlertCircle,
-      accent: "text-amber-600 bg-amber-50",
-    },
-    {
-      label: "Critical / Missed",
-      value: metrics.critical_connections + metrics.confirmed_missed_connections,
-      sub: `${metrics.critical_connections} predicted · ${metrics.confirmed_missed_connections} confirmed`,
-      icon: ShieldAlert,
-      accent: "text-rose-600 bg-rose-50",
-    },
-    {
-      label: "Affected Passengers",
-      value: metrics.affected_passengers,
-      sub: "Demo itineraries requiring review",
-      icon: Users,
-      accent: "text-blue-600 bg-blue-50",
-    },
-  ];
+  const domain = connections?.length ? timeDomain(connections) : null;
+  const delayed = metrics.disruption_trends
+    .filter((f) => f.delayMinutes > 0)
+    .sort((a, b) => b.delayMinutes - a.delayMinutes);
+  const longest = delayed[0]?.delayMinutes ?? 1;
+  const undelayed = metrics.disruption_trends.length - delayed.length;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {kpis.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.label}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-cyan-200"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  {card.label}
-                </span>
-                <span className={`rounded-lg p-2 ${card.accent}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                {card.value}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">{card.sub}</div>
-            </div>
-          );
-        })}
-      </div>
+      <StatStrip
+        stats={[
+          {
+            label: "Missed",
+            value: metrics.confirmed_missed_connections,
+            note: "connections, confirmed",
+            tone: metrics.confirmed_missed_connections ? "bad" : undefined,
+          },
+          {
+            label: "Critical",
+            value: metrics.critical_connections,
+            note: "connections, predicted",
+            tone: metrics.critical_connections ? "bad" : undefined,
+          },
+          {
+            label: "At risk",
+            value: metrics.at_risk_connections,
+            note: "tighter than the minimum",
+            tone: metrics.at_risk_connections ? "warn" : undefined,
+          },
+          {
+            label: "Passengers affected",
+            value: metrics.affected_passengers,
+            note: "need a follow-up",
+          },
+          {
+            label: "Flights delayed",
+            value: metrics.delayed_flights,
+            note: `of ${metrics.total_monitored_flights}, plus ${metrics.cancelled_flights} cancelled`,
+          },
+        ]}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                Flight Disruption Delay Profile
-              </h3>
-              <p className="text-xs text-slate-500">
-                Delay duration (minutes) across monitored flights
-              </p>
-            </div>
-            <button
-              onClick={() => onNavigate("flights")}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 hover:text-cyan-800"
-            >
-              Inspect Flights <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={metrics.disruption_trends}>
-                <XAxis dataKey="flight" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} unit="m" />
-                <Tooltip
-                  formatter={(value: number) => [`${value} min`, "Delay"]}
-                  labelFormatter={(label) => `Flight ${label}`}
-                />
-                <Bar dataKey="delayMinutes" radius={[6, 6, 0, 0]} fill="#0284c7" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="panel-title">Will they make it?</h2>
+          <TimelineKey />
         </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-4">
-            <h3 className="text-base font-semibold text-slate-900">
-              Connection Risk Distribution
-            </h3>
-            <p className="text-xs text-slate-500">
-              Predicted vs confirmed connection outcomes
-            </p>
-          </div>
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={metrics.risk_distribution}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={45}
-                  outerRadius={72}
-                  paddingAngle={3}
-                >
-                  {metrics.risk_distribution.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-            {metrics.risk_distribution.map((item) => (
-              <div key={item.name} className="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5">
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  {item.name}
-                </span>
-                <span className="font-semibold text-slate-900">{item.value}</span>
-              </div>
-            ))}
-          </div>
+        <div className="px-5 pb-4">
+          <RiskBar
+            counts={Object.fromEntries(metrics.risk_distribution.map((r) => [r.name, r.value]))}
+          />
         </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold text-slate-900">Recent Flight Disruptions</h3>
-            <button
-              onClick={() => onNavigate("flights")}
-              className="text-xs font-semibold text-cyan-700 hover:underline"
-            >
-              View All
-            </button>
+        {error && (
+          <div className="px-5 pb-4">
+            <ErrorNote>Couldn't load connections. {error}</ErrorNote>
           </div>
-          <div className="space-y-3">
-            {metrics.recent_disruptions.map((flight) => (
-              <div
-                key={flight.flight_number}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3.5"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-slate-900">
-                      {flight.flight_number}
+        )}
+        {!connections && !error && <div className="skeleton mx-5 mb-5 h-64" />}
+        {connections && domain && (
+          <>
+            <ul>
+              {connections.map((c) => (
+                <li key={c.connection_id} className="border-t border-rule">
+                  <button
+                    onClick={() => onNavigate("connections", c.connection_id)}
+                    className={`${ROW} w-full px-5 py-2 text-left transition-colors hover:bg-raised`}
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">
+                          {c.passenger_name.replace(" (Demo)", "")}
+                        </span>
+                        <span className="block truncate font-mono text-xs text-muted">
+                          {c.inbound_flight.flight_number} → {c.outbound_flight.flight_number}
+                        </span>
+                      </span>
+                      <RiskBadge risk={c.risk_category} />
                     </span>
-                    <span className="text-xs text-slate-500">
-                      {flight.airline} · {flight.departure_airport} &rarr; {flight.arrival_airport}
+                    <ConnectionTimeline connection={c} domain={domain} />
+                    <span className="text-xs text-muted md:text-right">{marginText(c)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className={`${ROW} border-t border-rule px-5 py-2 max-md:hidden`}>
+              <span />
+              <TimeAxis domain={domain} />
+              <span />
+            </div>
+          </>
+        )}
+        {connections?.length === 0 && (
+          <div className="px-5 pb-5">
+            <Empty>No connecting passengers are being monitored.</Empty>
+          </div>
+        )}
+      </section>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Recent disruptions</h2>
+            <button onClick={() => onNavigate("flights")} className="link">
+              All flights
+            </button>
+          </div>
+          <ul>
+            {metrics.recent_disruptions.map((flight) => (
+              <li
+                key={flight.flight_number}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule px-5 py-3"
+              >
+                <div className="min-w-0 flex-1 basis-60">
+                  <div className="flex flex-wrap items-baseline gap-x-3">
+                    <span className="id">{flight.flight_number}</span>
+                    <span className="text-xs text-muted">
+                      {flight.airline}, {flight.departure_airport} → {flight.arrival_airport}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {flight.disruption_reason || "Operational schedule update"}
+                  <p className="mt-0.5 text-sm text-muted">
+                    {flight.disruption_reason || "Schedule update"}
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <RiskBadge risk={flight.status} />
-                  <button
-                    onClick={() => onNavigate("flights", flight.flight_number)}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-cyan-400 hover:text-cyan-700"
-                  >
-                    Analyse
-                  </button>
-                </div>
-              </div>
+                <RiskBadge risk={flight.status} />
+                <button
+                  onClick={() => onNavigate("flights", flight.flight_number)}
+                  className="btn"
+                  aria-label={`View flight ${flight.flight_number}`}
+                >
+                  View
+                </button>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-cyan-600" />
-              <h3 className="text-base font-semibold text-slate-900">Recent AI-Generated Insights</h3>
+        <div className="space-y-6">
+          <section className="panel">
+            <div className="panel-head">
+              <h2 className="panel-title">Delay by flight</h2>
+              <span className="text-xs text-muted">minutes</span>
             </div>
-            <button
-              onClick={() => onNavigate("connections")}
-              className="text-xs font-semibold text-cyan-700 hover:underline"
-            >
-              Connection Intel
-            </button>
-          </div>
-          <div className="space-y-3">
-            {metrics.recent_insights.map((insight) => (
-              <div
-                key={insight.connection_id}
-                className="rounded-lg border border-slate-100 bg-slate-50 p-3.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900">{insight.title}</span>
-                  <RiskBadge risk={insight.risk} isPredicted={insight.is_predicted} />
-                </div>
-                <p className="mt-1.5 text-xs text-slate-600">{insight.conclusion}</p>
-                <div className="mt-2 text-[11px] font-medium text-cyan-700">
-                  Verified across {insight.steps_count} Modus Ponens / Modus Tollens steps
-                </div>
-              </div>
-            ))}
-          </div>
+            <ul className="space-y-2.5 px-5 pb-4">
+              {delayed.map((f) => (
+                <li
+                  key={f.flight}
+                  className="grid grid-cols-[64px_minmax(0,1fr)_32px] items-center gap-3"
+                >
+                  <button
+                    onClick={() => onNavigate("flights", f.flight)}
+                    className="id text-left hover:underline"
+                    title={f.route}
+                  >
+                    {f.flight}
+                  </button>
+                  <span className="h-2.5">
+                    <span
+                      className="block h-full rounded-sm bg-warn-mark"
+                      style={{ width: `${(f.delayMinutes / longest) * 100}%` }}
+                    />
+                  </span>
+                  <span className="text-right text-sm">{f.delayMinutes}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-rule px-5 py-3 text-xs text-muted">
+              {undelayed} other flights show no delay.
+            </p>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2 className="panel-title">Latest reasoning</h2>
+              <button onClick={() => onNavigate("connections")} className="link">
+                All connections
+              </button>
+            </div>
+            <ul>
+              {metrics.recent_insights.map((insight) => (
+                <li key={insight.connection_id} className="border-t border-rule">
+                  <button
+                    onClick={() => onNavigate("connections", insight.connection_id)}
+                    className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-3 text-left hover:bg-raised"
+                    title={insight.conclusion.replace(/_/g, " ")}
+                  >
+                    <span className="min-w-0">
+                      <span className="id block">{insight.title}</span>
+                      <span className="text-xs text-muted">{insight.steps_count} proof steps</span>
+                    </span>
+                    <RiskBadge risk={insight.risk} isPredicted={insight.is_predicted} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
     </div>
   );
 }
-

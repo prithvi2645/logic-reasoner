@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, BrainCircuit, Play, RotateCcw } from "lucide-react";
 import { api } from "../api";
 import { ReasoningTimeline } from "../components/ReasoningTimeline";
+import { Empty, ErrorNote } from "../components/ui";
 import type { PlaygroundResponse } from "../types";
 
 const PRESETS: { label: string; premises: string; query: string; note: string }[] = [
@@ -83,55 +83,59 @@ export function ReasoningEnginePage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          <BrainCircuit className="h-4 w-4 text-cyan-600" />
-          Demonstration Scenarios &amp; Logical Safeguards
+    <div className="space-y-4">
+      <div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Example scenarios">
+          {PRESETS.map((preset) => {
+            const on = preset.note === activeNote;
+            return (
+              <button
+                key={preset.label}
+                onClick={() => loadPreset(preset)}
+                aria-pressed={on}
+                className={`btn ${on ? "border-ink! bg-active!" : ""}`}
+              >
+                {preset.label.replace(/^\d+\. /, "")}
+              </button>
+            );
+          })}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              onClick={() => loadPreset(preset)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:border-cyan-500 hover:bg-cyan-50 hover:text-cyan-900"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2.5 text-xs text-slate-500">{activeNote}</p>
+        <p className="mt-2 text-sm text-muted">{activeNote}</p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section className="panel space-y-4 p-5">
           <div>
-            <label className="block text-sm font-semibold text-slate-900">
-              Knowledge Base (Facts &amp; Implication Rules)
+            <label htmlFor="premises" className="font-semibold">
+              Facts and rules
             </label>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Facts: <code>P</code>, <code>~P</code> | Rules: <code>P -&gt; Q</code>,{" "}
-              <code>P =&gt; Q</code>
+            <p id="premises-help" className="mt-0.5 text-xs text-muted">
+              One per line. Facts: <code>P</code>, <code>~P</code>. Rules: <code>P -&gt; Q</code> or{" "}
+              <code>P =&gt; Q</code>.
             </p>
             <textarea
+              id="premises"
+              aria-describedby="premises-help"
               value={premisesText}
               onChange={(e) => setPremisesText(e.target.value)}
               rows={9}
-              className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-cyan-500 focus:bg-white focus:outline-none"
-              placeholder="A -> B&#10;B -> C&#10;A"
+              spellCheck={false}
+              className="field mt-2 h-auto! py-2 font-mono text-[13px] leading-6"
+              placeholder={"A -> B\nB -> C\nA"}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">
-              Query Goal (Optional)
+            <label htmlFor="goal" className="font-semibold">
+              Question <span className="font-normal text-muted">(optional)</span>
             </label>
             <input
+              id="goal"
               type="text"
               value={queryGoal}
               onChange={(e) => setQueryGoal(e.target.value)}
               placeholder="e.g. C or ~Flight_Cancelled"
-              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 focus:border-cyan-500 focus:bg-white focus:outline-none"
+              className="field mt-1.5 font-mono text-[13px]"
             />
           </div>
 
@@ -139,48 +143,38 @@ export function ReasoningEnginePage() {
             <button
               onClick={() => runEngine()}
               disabled={loading || !premisesText.trim()}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              className="btn btn-primary flex-1"
             >
-              <Play className="h-4 w-4 text-cyan-400" />
-              {loading ? "Running Inference..." : "Run Inference"}
+              {loading ? "Running…" : "Run inference"}
             </button>
             <button
               onClick={() => {
                 setPremisesText("");
                 setQueryGoal("");
+                setActiveNote("Write your own facts and rules.");
                 setResult(null);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="btn"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
               Clear
             </button>
           </div>
-        </div>
+        </section>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-3">
-          <h3 className="mb-4 text-base font-bold text-slate-900">
-            Inference Execution &amp; Proof Trace
-          </h3>
+        <section className="panel p-5" aria-live="polite">
+          <h2 className="panel-title mb-4">Result</h2>
 
-          {apiError && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-              {apiError}
-            </div>
-          )}
+          {apiError && <ErrorNote>{apiError}</ErrorNote>}
 
           {result && !result.valid && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
-              <div className="flex items-center gap-2 font-semibold">
-                <AlertCircle className="h-4 w-4 text-rose-600" />
-                Input Validation Errors
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-5 font-mono text-xs">
+            <ErrorNote>
+              <p className="font-semibold">Check your input</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
                 {result.errors.map((err) => (
                   <li key={err}>{err}</li>
                 ))}
               </ul>
-            </div>
+            </ErrorNote>
           )}
 
           {result && result.valid && result.reasoning && (
@@ -188,13 +182,10 @@ export function ReasoningEnginePage() {
           )}
 
           {!result && !apiError && (
-            <p className="text-sm text-slate-500">
-              Enter facts and rules on the left, then click <b>Run Inference</b>.
-            </p>
+            <Empty>Enter facts and rules, then run inference. The proof appears here.</Empty>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
 }
-

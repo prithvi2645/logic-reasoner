@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
-import { Search, ShieldCheck, Users } from "lucide-react";
+import { Search } from "lucide-react";
 import { api } from "../api";
 import { RiskBadge } from "../components/RiskBadge";
+import { Empty, ErrorNote, byUrgency, time } from "../components/ui";
 import type { PassengerImpact } from "../types";
+
+const RISKS = [
+  ["All", "All"],
+  ["Confirmed Missed", "Missed"],
+  ["Critical", "Critical"],
+  ["At Risk", "At risk"],
+  ["Safe", "Safe"],
+];
 
 export function PassengerImpactPage() {
   const [passengers, setPassengers] = useState<PassengerImpact[]>([]);
@@ -18,7 +27,7 @@ export function PassengerImpactPage() {
       .getPassengers({ search, risk })
       .then((data) => {
         if (active) {
-          setPassengers(data);
+          setPassengers([...data].sort(byUrgency));
           setError(null);
         }
       })
@@ -33,126 +42,84 @@ export function PassengerImpactPage() {
     };
   }, [search, risk]);
 
-  const risks = ["All", "Critical", "At Risk", "Confirmed Missed", "Safe"];
-
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by passenger ID, name, PNR booking ref, or route..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-cyan-500 focus:bg-white focus:outline-none"
-            />
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {risks.map((item) => (
-              <button
-                key={item}
-                onClick={() => setRisk(item)}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  risk === item
-                    ? "bg-slate-900 text-cyan-300"
-                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <label className="relative flex-1">
+          <span className="sr-only">Search passengers</span>
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Name, passenger ID, booking reference or route"
+            className="field pl-9!"
+          />
+        </label>
+        <div className="flex gap-1 overflow-x-auto p-0.5" role="group" aria-label="Filter by risk">
+          {RISKS.map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setRisk(value)}
+              aria-pressed={risk === value}
+              className={`btn flex-none ${risk === value ? "btn-primary" : ""}`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          {error}
-        </div>
-      )}
+      {error && <ErrorNote>Couldn't load passengers. {error}</ErrorNote>}
 
       {loading ? (
-        <div className="h-48 animate-pulse rounded-xl border border-slate-200 bg-white" />
+        <div className="skeleton h-64" />
       ) : passengers.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-          No passenger itineraries match your search.
-        </div>
+        <Empty>No passengers match this search.</Empty>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <ul className="panel divide-y divide-line">
           {passengers.map((pax) => (
-            <div
+            <li
               key={pax.passenger_code}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+              className="grid gap-x-8 gap-y-3 p-5 lg:grid-cols-[210px_minmax(0,1fr)_minmax(0,1fr)]"
             >
               <div>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="rounded-lg bg-slate-100 p-2 text-slate-700">
-                      <Users className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <div className="text-sm font-bold text-slate-900">
-                        {pax.display_name}{" "}
-                        <span className="font-mono text-xs font-normal text-slate-500">
-                          ({pax.passenger_code})
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        Booking Ref:{" "}
-                        <span className="font-mono font-semibold text-slate-700">
-                          {pax.booking_reference}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                <h2 className="text-base font-semibold">
+                  {pax.display_name.replace(" (Demo)", "")}
+                </h2>
+                <p className="font-mono text-xs text-muted">
+                  {pax.passenger_code} · {pax.booking_reference}
+                </p>
+                <div className="mt-2">
                   <RiskBadge risk={pax.risk_category} isPredicted={pax.is_predicted} />
                 </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-xs">
-                  <div>
-                    <span className="text-slate-500">Original Journey</span>
-                    <div className="mt-0.5 font-semibold text-slate-900">
-                      {pax.original_journey}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Connecting Legs</span>
-                    <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                      {pax.connecting_flights}
-                    </div>
-                  </div>
-                </div>
-
-                <p className="mt-3 text-xs leading-relaxed text-slate-600">{pax.why_affected}</p>
               </div>
-
-              <div className="mt-4 border-t border-slate-100 pt-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Recommended Actions
-                </div>
-                <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
+              <div>
+                <p className="font-medium">{pax.original_journey}</p>
+                <p className="font-mono text-xs text-muted">{pax.connecting_flights}</p>
+                <p className="mt-2 text-sm text-muted">{pax.why_affected}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">What to do</p>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-sm">
                   {pax.recommended_actions.map((act) => (
-                    <li key={act} className="flex items-start gap-1.5">
-                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-600" />
-                      <span>{act}</span>
-                    </li>
+                    <li key={act}>{act}</li>
                   ))}
                 </ul>
                 {pax.sample_alternatives.length > 0 && (
-                  <div className="mt-2.5 rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-                    Sample alternative: <b>{pax.sample_alternatives[0].flight_number}</b> (
-                    {pax.sample_alternatives[0].scheduled_departure.slice(11, 16)}) — demo guidance
-                    only
-                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    Sample alternative:{" "}
+                    <span className="font-mono font-medium text-ink">
+                      {pax.sample_alternatives[0].flight_number}
+                    </span>{" "}
+                    at {time(pax.sample_alternatives[0].scheduled_departure)} (demo only)
+                  </p>
                 )}
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
 }
-

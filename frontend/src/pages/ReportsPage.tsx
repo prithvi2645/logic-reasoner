@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Download, FileSpreadsheet, Activity } from "lucide-react";
+import { Download } from "lucide-react";
 import { api } from "../api";
+import { Empty, ErrorNote, RiskBar, StatStrip } from "../components/ui";
 import type { ReportsSummary } from "../types";
 
 export function ReportsPage() {
@@ -20,125 +21,100 @@ export function ReportsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) {
-    return <div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white" />;
-  }
+  if (loading) return <div className="skeleton h-96" />;
 
   if (error || !report) {
-    return (
-      <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-        {error ?? "Unable to load reports."}
-      </div>
-    );
+    return <ErrorNote>Couldn't load the report. {error}</ErrorNote>;
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex items-center gap-3">
-          <span className="rounded-lg bg-cyan-50 p-2.5 text-cyan-700">
-            <FileSpreadsheet className="h-5 w-5" />
-          </span>
-          <div>
-            <h3 className="text-base font-bold text-slate-900">
-              Operational Disruption &amp; AI Audit Report
-            </h3>
-            <p className="text-xs text-slate-500">
-              Live summary computed from {report.data_mode.provider_name}
-            </p>
-          </div>
-        </div>
-
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted">Computed from the {report.data_mode.provider_name}.</p>
         <a
           href={api.getCsvReportUrl()}
           download="flightwise_disruption_report.csv"
-          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+          className="btn btn-primary"
         >
-          <Download className="h-4 w-4 text-cyan-400" />
-          Download CSV Report
+          <Download className="h-4 w-4" />
+          Download CSV
         </a>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="text-xs font-semibold uppercase text-slate-500">Total Disruptions</div>
-          <div className="mt-2 text-3xl font-bold text-slate-900">{report.total_disruptions}</div>
-          <div className="mt-1 text-xs text-slate-500">
-            Out of {report.total_flights} monitored flights
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="text-xs font-semibold uppercase text-slate-500">Average Delay</div>
-          <div className="mt-2 text-3xl font-bold text-amber-700">
-            {report.average_delay_minutes}m
-          </div>
-          <div className="mt-1 text-xs text-slate-500">Max delay: {report.max_delay_minutes}m</div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="text-xs font-semibold uppercase text-slate-500">Affected Passengers</div>
-          <div className="mt-2 text-3xl font-bold text-rose-600">{report.affected_passengers}</div>
-          <div className="mt-1 text-xs text-slate-500">
-            Out of {report.total_passengers} connecting itineraries
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="text-xs font-semibold uppercase text-slate-500">AI Inference Runs</div>
-          <div className="mt-2 text-3xl font-bold text-cyan-700">{report.total_inference_runs}</div>
-          <div className="mt-1 text-xs text-slate-500">Audited forward-chaining executions</div>
-        </div>
-      </div>
+      <StatStrip
+        stats={[
+          {
+            label: "Disrupted flights",
+            value: report.total_disruptions,
+            note: `of ${report.total_flights} monitored`,
+          },
+          {
+            label: "Average delay",
+            value: `${report.average_delay_minutes} min`,
+            note: `longest ${report.max_delay_minutes} min`,
+          },
+          {
+            label: "Passengers affected",
+            value: report.affected_passengers,
+            note: `of ${report.total_passengers} with connections`,
+          },
+          {
+            label: "Reasoning runs",
+            value: report.total_inference_runs,
+            note: "kept in the audit log",
+          },
+        ]}
+      />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h4 className="mb-4 text-sm font-bold uppercase tracking-wider text-slate-700">
-          Connection Risk Breakdown
-        </h4>
-        <div className="grid gap-3 sm:grid-cols-4">
-          {Object.entries(report.risk_breakdown).map(([category, count]) => (
-            <div key={category} className="rounded-lg border border-slate-100 bg-slate-50 p-4">
-              <div className="text-xs font-semibold text-slate-500">{category}</div>
-              <div className="mt-1 text-2xl font-bold text-slate-900">{count}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <section className="panel p-5">
+        <h2 className="panel-title mb-3">Connection outcomes</h2>
+        <RiskBar counts={report.risk_breakdown} />
+      </section>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="mb-4 flex items-center gap-2">
-          <Activity className="h-4 w-4 text-cyan-600" />
-          <h4 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-            Recent Inference Activity Log
-          </h4>
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="panel-title">Reasoning log</h2>
+          <span className="text-xs text-muted">{report.inference_logs.length} most recent</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase">
-              <tr>
-                <th className="px-3 py-2.5">Timestamp</th>
-                <th className="px-3 py-2.5">Context</th>
-                <th className="px-3 py-2.5">Facts / Rules</th>
-                <th className="px-3 py-2.5">Derived</th>
-                <th className="px-3 py-2.5">Summary</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {report.inference_logs.map((log) => (
-                <tr key={log.id}>
-                  <td className="px-3 py-2.5 font-mono text-slate-500">{log.created_at}</td>
-                  <td className="px-3 py-2.5 font-semibold text-slate-900">{log.context_label}</td>
-                  <td className="px-3 py-2.5 font-mono text-slate-600">
-                    {log.facts_count}F / {log.rules_count}R
-                  </td>
-                  <td className="px-3 py-2.5 font-mono font-semibold text-emerald-700">
-                    +{log.derived_count}
-                  </td>
-                  <td className="px-3 py-2.5 text-slate-700">{log.summary}</td>
+        {report.inference_logs.length === 0 ? (
+          <div className="px-5 pb-5">
+            <Empty>No reasoning runs yet.</Empty>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className="th">When</th>
+                  <th className="th">Context</th>
+                  <th className="th text-right!">Facts</th>
+                  <th className="th text-right!">Rules</th>
+                  <th className="th text-right!">Derived</th>
+                  <th className="th">Summary</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+              </thead>
+              <tbody>
+                {report.inference_logs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="td whitespace-nowrap text-muted">
+                      {log.created_at.replace("T", " ").slice(0, 16)}
+                    </td>
+                    <td className="td min-w-40 font-medium">{log.context_label}</td>
+                    <td className="td text-right">{log.facts_count}</td>
+                    <td className="td text-right">{log.rules_count}</td>
+                    <td className="td text-right">{log.derived_count}</td>
+                    <td className="td min-w-72 break-words text-muted">
+                      <span className="line-clamp-2" title={log.summary.replace(/_/g, " ")}>
+                        {log.summary.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
-

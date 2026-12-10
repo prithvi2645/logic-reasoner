@@ -1,5 +1,22 @@
 import type { RiskCategory } from "../types";
 
+const STYLES: Record<string, string> = {
+  Safe: "bg-good-bg text-good",
+  "On Time": "bg-good-bg text-good",
+  Landed: "bg-active text-ink",
+  "At Risk": "bg-warn-bg text-warn",
+  Delayed: "bg-warn-bg text-warn",
+  Critical: "bg-bad-bg text-bad",
+  "Confirmed Missed": "bg-bad text-white",
+  Cancelled: "bg-bad-bg text-bad",
+};
+
+const LABELS: Record<string, string> = {
+  "At Risk": "At risk",
+  "On Time": "On time",
+  "Confirmed Missed": "Missed",
+};
+
 export function RiskBadge({
   risk,
   isPredicted,
@@ -7,32 +24,22 @@ export function RiskBadge({
   risk: RiskCategory | string;
   isPredicted?: boolean;
 }) {
-  const styles: Record<string, string> = {
-    Safe: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    "On Time": "bg-emerald-50 text-emerald-700 border-emerald-200",
-    Landed: "bg-sky-50 text-sky-700 border-sky-200",
-    "At Risk": "bg-amber-50 text-amber-700 border-amber-200",
-    Delayed: "bg-amber-50 text-amber-700 border-amber-200",
-    Critical: "bg-orange-50 text-orange-700 border-orange-200",
-    "Confirmed Missed": "bg-rose-50 text-rose-700 border-rose-200",
-    Cancelled: "bg-rose-50 text-rose-700 border-rose-200",
-  };
-
-  const cls = styles[risk] ?? "bg-slate-100 text-slate-700 border-slate-200";
+  // "Missed" is already a confirmed outcome, so only open risks say how sure we are.
   const suffix =
-    isPredicted !== undefined && risk !== "Safe"
+    isPredicted !== undefined && risk !== "Safe" && risk !== "Confirmed Missed"
       ? isPredicted
-        ? " · Predicted"
-        : " · Confirmed"
+        ? ", predicted"
+        : ", confirmed"
       : "";
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cls}`}
+      className={`inline-flex h-[22px] flex-none items-center rounded px-2 text-xs font-medium whitespace-nowrap ${
+        STYLES[risk] ?? "bg-active text-ink"
+      }`}
     >
-      {risk}
+      {LABELS[risk] ?? risk}
       {suffix}
     </span>
   );
 }
-
